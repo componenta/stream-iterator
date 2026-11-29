@@ -1,6 +1,6 @@
 # Componenta Stream Iterator
 
-Iterator for reading PSR-7 streams in fixed-size chunks.
+Iterator for reading PSR-7 streams in chunks of up to the configured size.
 
 Use it for uploads, downloads, hashing, conversion, and other streaming workflows where loading the full body into memory is unnecessary.
 
@@ -44,7 +44,9 @@ Important behavior:
 - repeated calls to `current()` do not consume more bytes
 - `key()` returns the chunk start offset
 - `withStream()` and `withBytes()` return cloned iterators
-- `setBytes()` mutates bytes-per-iteration on the current instance
+- short reads are yielded separately, without joining them into larger blocks
+- an empty read before EOF or a read larger than requested throws `RuntimeException`
+- a failed rewind or advance invalidates the current chunk; the iterator does not return stale data
 
 ## Memory Model
 

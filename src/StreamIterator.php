@@ -84,7 +84,7 @@ final class StreamIterator implements \Iterator, \Stringable
     }
 
     /**
-     * No-op, reading advances the stream position automatically.
+     * Advances to the next chunk.
      */
     public function next(): void
     {
@@ -112,27 +112,34 @@ final class StreamIterator implements \Iterator, \Stringable
      */
     public function rewind(): void
     {
+        $this->current = null;
+        $this->valid = false;
         $this->stream->rewind();
         $this->readNextChunk();
     }
 
     private function readNextChunk(): void
     {
-        if ($this->stream->eof()) {
-            $this->current = null;
-            $this->valid   = false;
+        // Never expose the previous chunk as valid after a failed advance.
+        $this->current = null;
+        $this->valid = false;
 
+        if ($this->stream->eof()) {
             return;
         }
 
         $this->key = $this->stream->tell();
         $chunk = $this->stream->read($this->bytesPerIteration);
 
-        if ($chunk === '' && $this->stream->eof()) {
-            $this->current = null;
-            $this->valid   = false;
-
+        if ($chunk === '') {
+            if (!$this->stream->eof()) {
+                throw new RuntimeException('Stream read made no progress before EOF.');
+            }
             return;
+        }
+
+        if (strlen($chunk) > $this->bytesPerIteration) {
+            throw new RuntimeException('Stream returned more bytes than requested.');
         }
 
         $this->current = $chunk;

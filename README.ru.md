@@ -1,6 +1,6 @@
 # Componenta Stream Iterator
 
-Iterator для чтения PSR-7 streams фиксированными chunks.
+Итератор для порционного чтения потоков PSR-7 с заданным максимальным размером порции.
 
 Используйте его для uploads, downloads, hashing, conversion и других streaming workflows, где не нужно загружать весь body в память.
 
@@ -44,7 +44,9 @@ foreach ($iterator as $offset => $chunk) {
 - повторные вызовы `current()` не потребляют дополнительные bytes
 - `key()` возвращает offset начала chunk
 - `withStream()` и `withBytes()` возвращают cloned iterators
-- `setBytes()` меняет bytes-per-iteration на текущем instance
+- неполные порции возвращаются отдельно, без объединения
+- пустое чтение до конца потока или получение большего числа байтов, чем запрошено, вызывает `RuntimeException`
+- при ошибке перемотки или перехода текущая порция становится недействительной; устаревшие данные не возвращаются
 
 ## Модель Памяти
 
