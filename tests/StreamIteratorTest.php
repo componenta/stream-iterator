@@ -98,3 +98,76 @@ it('invalidates the current chunk when rewinding fails', function (): void {
     expect(fn () => $iterator->rewind())->toThrow(RuntimeException::class, 'Cannot rewind');
     expect($iterator->valid())->toBeFalse()->and($iterator->current())->toBe('');
 });
+
+it('handles empty streams, exact boundaries and partial binary chunks across repeated traversal', function (string $content, array $expected): void {
+    $stream = Stream::create($content);
+    $iterator = new StreamIterator($stream, 2);
+    expect(iterator_to_array($iterator))->toBe($expected)
+        ->and($iterator->valid())->toBeFalse()
+        ->and($iterator->current())->toBe('')
+        ->and(iterator_to_array($iterator))->toBe($expected);
+})->with([
+    ['', []],
+    ['0', [0 => '0']],
+    ["\0\xff", [0 => "\0\xff"]],
+    ["\0\xff0", [0 => "\0\xff", 2 => '0']],
+    ['abcd', [0 => 'ab', 2 => 'cd']],
+]);
+
+it('preserves original stream exceptions and does not expose stale chunks', function (string $stage): void {
+    $failure = new RuntimeException($stage);
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isReadable')->willReturn(true);
+    foreach (['eof' => false, 'tell' => 0, 'read' => 'ab'] as $method => $initial) {
+        if ($method === $stage) {
+            $stream->expects($this->exactly(2))->method($method)->willReturnCallback(
+                static function () use ($initial, $failure): mixed {
+                    static $count = 0;
+                    if (++$count === 2) {
+                        throw $failure;
+                    }
+                    return $initial;
+                },
+            );
+        } else {
+            $stream->method($method)->willReturn($initial);
+        }
+    }
+
+    $iterator = new StreamIterator($stream, 2);
+    $iterator->rewind();
+    expect($iterator->valid())->toBeTrue()->and($iterator->current())->toBe('ab');
+
+    $observed = null;
+    try {
+        $iterator->next();
+    } catch (RuntimeException $error) {
+        $observed = $error;
+    }
+    expect($observed)->toBe($failure)
+        ->and($iterator->valid())->toBeFalse()
+        ->and($iterator->current())->toBe('');
+})->with(['eof', 'tell', 'read']);
+
+it('preserves clone configuration and resets traversal only when replacing the stream', function (): void {
+    $original = new StreamIterator(Stream::create('abcdef'), 2);
+    $original->rewind();
+    $resized = $original->withBytes(3);
+    $replaced = $original->withStream(Stream::create('xyz'));
+
+    expect($original->bytesPerIteration)->toBe(2)
+        ->and($resized->bytesPerIteration)->toBe(3)
+        ->and($resized->current())->toBe('ab')
+        ->and($resized->key())->toBe(0)
+        ->and($replaced->valid())->toBeFalse()
+        ->and($replaced->current())->toBe('')
+        ->and(iterator_to_array($replaced))->toBe([0 => 'xy', 2 => 'z']);
+
+    // Resizing shares the underlying cursor, not the cached chunk state.
+    $resized->next();
+    expect($resized->current())->toBe('cde')
+        ->and($resized->key())->toBe(2)
+        ->and($original->current())->toBe('ab');
+    $original->next();
+    expect($original->current())->toBe('f')->and($original->key())->toBe(5);
+});
