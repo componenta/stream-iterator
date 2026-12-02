@@ -29,26 +29,59 @@ it('yields every chunk exactly once during foreach iteration', function (): void
         ->toBe(['ab', 'cd', 'ef']);
 });
 
-it('rejects non-positive chunk sizes', function (): void {
-    expect(fn () => new StreamIterator(Stream::create('abc'), 0))
-        ->toThrow(\RuntimeException::class);
+it('leaves the borrowed stream open at the first chunk when traversal stops early', function (): void {
+    $stream = Stream::create("a\0bc");
+    $iterator = new StreamIterator($stream, 2);
+
+    foreach ($iterator as $chunk) {
+        expect($chunk)->toBe("a\0");
+        break;
+    }
+    unset($iterator);
+
+    expect($stream->tell())->toBe(2)
+        ->and($stream->read(2))->toBe('bc');
 });
 
-it('rejects an empty non-EOF read and invalidates the previous chunk', function (): void {
+it('rejects non-positive chunk sizes', function (): void {
+    $stream = Stream::create('abc');
+    $iterator = new StreamIterator($stream);
+
+    expect(fn () => new StreamIterator($stream, 0))->toThrow(RuntimeException::class)
+        ->and(fn () => $iterator->withBytes(-1))->toThrow(RuntimeException::class)
+        ->and($iterator->bytesPerIteration)->toBe(1024);
+});
+
+it('rejects an unreadable stream on construction and replacement', function (): void {
+    $closed = Stream::create('abc');
+    $closed->close();
+    $iterator = new StreamIterator(Stream::create('abc'));
+
+    expect(fn () => new StreamIterator($closed))->toThrow(RuntimeException::class, 'Stream is not readable')
+        ->and(fn () => $iterator->withStream($closed))->toThrow(RuntimeException::class, 'Stream is not readable');
+});
+
+it('allows a temporarily empty chunk and can advance when bytes become available', function (): void {
     $stream = $this->createMock(StreamInterface::class);
     $stream->method('isReadable')->willReturn(true);
     $stream->method('eof')->willReturn(false);
-    $stream->method('tell')->willReturnOnConsecutiveCalls(0, 2);
-    $stream->expects($this->exactly(2))->method('read')->with(2)
-        ->willReturnOnConsecutiveCalls('ab', '');
+    $stream->method('tell')->willReturnOnConsecutiveCalls(0, 2, 2);
+    $stream->expects($this->exactly(3))->method('read')->with(2)
+        ->willReturnOnConsecutiveCalls('ab', '', 'cd');
 
     $iterator = new StreamIterator($stream, 2);
     $iterator->rewind();
     expect($iterator->current())->toBe('ab')->and($iterator->valid())->toBeTrue();
 
-    expect(fn () => $iterator->next())
-        ->toThrow(RuntimeException::class, 'Stream read made no progress before EOF.');
-    expect($iterator->valid())->toBeFalse()->and($iterator->current())->toBe('');
+    $iterator->next();
+    expect($iterator->valid())->toBeTrue()
+        ->and($iterator->current())->toBe('')
+        ->and($iterator->key())->toBe(2);
+
+    $iterator->next();
+    expect($iterator->valid())->toBeTrue()
+        ->and($iterator->current())->toBe('cd')
+        ->and($iterator->key())->toBe(2);
 });
 
 it('preserves short-read chunk boundaries and offsets and handles EOF established by reading', function (): void {
@@ -170,4 +203,19 @@ it('preserves clone configuration and resets traversal only when replacing the s
         ->and($original->current())->toBe('ab');
     $original->next();
     expect($original->current())->toBe('f')->and($original->key())->toBe(5);
+});
+
+it('delegates string conversion to the borrowed stream and retains the current chunk', function (): void {
+    $stream = Stream::create('abcd');
+    $iterator = new StreamIterator($stream, 2);
+    $iterator->rewind();
+
+    expect((string) $iterator)->toBe('abcd')
+        ->and($stream->tell())->toBe(4)
+        ->and($iterator->current())->toBe('ab')
+        ->and($iterator->key())->toBe(0)
+        ->and($iterator->valid())->toBeTrue();
+
+    $iterator->next();
+    expect($iterator->valid())->toBeFalse()->and($iterator->current())->toBe('');
 });

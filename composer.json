@@ -1,6 +1,6 @@
 {
     "name": "componenta/stream-iterator",
-    "description": "Stream iterator for line-based resource traversal",
+    "description": "Chunk iterator for PSR-7 streams",
     "type": "library",
     "license": "MIT",
     "require": {

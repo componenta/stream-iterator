@@ -10,12 +10,13 @@ permissions:
 
 jobs:
   test:
-    name: PHP ${{ matrix.php }}
+    name: PHP ${{ matrix.php }} / ${{ matrix.dependencies }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         php: ['8.4', '8.5']
+        dependencies: [lowest, current]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,5 +28,9 @@ jobs:
           tools: composer:v2
       - run: composer validate --strict
       - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: composer install --no-interaction --prefer-dist
+      - run: composer update --no-interaction --prefer-dist --prefer-stable --prefer-lowest
+        if: matrix.dependencies == 'lowest'
+      - run: composer update --no-interaction --prefer-dist
+        if: matrix.dependencies == 'current'
+      - run: composer check-platform-reqs
       - run: vendor/bin/pest --configuration phpunit.xml.dist

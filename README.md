@@ -17,7 +17,6 @@ Requires `psr/http-message`.
 | Package | Why it matters here |
 |---|---|
 | `psr/http-message` | `StreamIterator` reads PSR-7 `StreamInterface`. |
-| `psr/http-message` | Uploads, downloads, and request bodies can expose PSR-7 streams. |
 | `componenta/iterator` | Use it when replayable iteration is needed; stream iteration keeps only the current chunk. |
 | `componenta/image-converter` | Upload streams can be read before media processing. |
 
@@ -43,10 +42,16 @@ Important behavior:
 - reading happens during `rewind()` and `next()`
 - repeated calls to `current()` do not consume more bytes
 - `key()` returns the chunk start offset
-- `withStream()` and `withBytes()` return cloned iterators
+- `withStream()` returns an iterator with a replacement stream and an empty current chunk
+- `withBytes()` copies the current chunk and shares the original stream cursor
 - short reads are yielded separately, without joining them into larger blocks
-- an empty read before EOF or a read larger than requested throws `RuntimeException`
-- a failed rewind or advance invalidates the current chunk; the iterator does not return stale data
+- an empty read before EOF yields an empty chunk at the current offset. A later chunk can have the same offset
+- a read larger than requested throws `RuntimeException`
+- a failed rewind or advance invalidates the current chunk and clears its data
+
+`foreach` starts with `rewind()` and requires a rewindable stream that reports its byte position. Call `next()` to start at the stream's current position. For non-blocking streams, use manual steps around the stream's readiness notifications. A loop collecting results by byte offset can overwrite an empty chunk when bytes later arrive at that offset.
+
+The caller owns the stream lifecycle. String conversion delegates to the stream and can move its cursor while the iterator retains its current chunk.
 
 ## Memory Model
 

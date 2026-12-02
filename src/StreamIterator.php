@@ -9,6 +9,8 @@ use RuntimeException;
 
 /**
  * Iterator for reading a PSR-7 stream in chunks.
+ *
+ * @implements \Iterator<int, string>
  */
 final class StreamIterator implements \Iterator, \Stringable
 {
@@ -33,7 +35,7 @@ final class StreamIterator implements \Iterator, \Stringable
     }
 
     /**
-     * Returns the entire stream content as a string.
+     * Converts the borrowed stream to a string using its native cursor behavior.
      */
     public function __toString(): string
     {
@@ -76,7 +78,7 @@ final class StreamIterator implements \Iterator, \Stringable
     }
 
     /**
-     * Reads and returns the current chunk.
+     * Returns the current chunk without reading the stream.
      */
     public function current(): string
     {
@@ -100,7 +102,7 @@ final class StreamIterator implements \Iterator, \Stringable
     }
 
     /**
-     * Checks if the stream has more data to read.
+     * Checks whether a current chunk is available.
      */
     public function valid(): bool
     {
@@ -130,14 +132,9 @@ final class StreamIterator implements \Iterator, \Stringable
 
         $this->key = $this->stream->tell();
         $chunk = $this->stream->read($this->bytesPerIteration);
-
-        if ($chunk === '') {
-            if (!$this->stream->eof()) {
-                throw new RuntimeException('Stream read made no progress before EOF.');
-            }
+        if ($chunk === '' && $this->stream->eof()) {
             return;
         }
-
         if (strlen($chunk) > $this->bytesPerIteration) {
             throw new RuntimeException('Stream returned more bytes than requested.');
         }
