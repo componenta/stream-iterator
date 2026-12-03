@@ -41,7 +41,7 @@ Important behavior:
 - `current()` is idempotent
 - reading happens during `rewind()` and `next()`
 - repeated calls to `current()` do not consume more bytes
-- `key()` returns the chunk start offset
+- `key()` returns the chunk start offset; a negative position is rejected before reading data
 - `withStream()` returns an iterator with a replacement stream and an empty current chunk
 - `withBytes()` copies the current chunk and shares the original stream cursor
 - short reads are yielded separately, without joining them into larger blocks
@@ -50,7 +50,7 @@ Important behavior:
 - a read larger than requested throws `RuntimeException`
 - a failed rewind or advance invalidates the current chunk and clears its data
 
-`foreach` starts with `rewind()` and requires a rewindable stream that reports its byte position. Call `next()` to start at the stream's current position. For non-blocking streams, opt into `allowEmptyReads: true` and use manual steps around the stream's readiness notifications. Do not use an unrestricted `foreach` or `iterator_to_array()` with this policy: an idle stream can yield indefinitely. A loop collecting results by byte offset can overwrite an empty chunk when bytes later arrive at that offset.
+`foreach` starts with `rewind()` and requires a rewindable stream that reports its byte position accurately as a nonnegative PHP integer. On narrow PHP builds, offsets outside the integer range cannot be represented; a wrapped positive offset cannot be distinguished from an actual small offset by this API alone. Call `next()` to start at the stream's current position. For non-blocking streams, opt into `allowEmptyReads: true` and use manual steps around the stream's readiness notifications. Do not use an unrestricted `foreach` or `iterator_to_array()` with this policy: an idle stream can yield indefinitely. A loop collecting results by byte offset can overwrite an empty chunk when bytes later arrive at that offset.
 
 The caller owns the stream lifecycle. String conversion delegates to the stream and can move its cursor while the iterator retains its current chunk.
 

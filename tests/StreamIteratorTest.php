@@ -251,3 +251,36 @@ it('delegates string conversion to the borrowed stream and retains the current c
     $iterator->next();
     expect($iterator->valid())->toBeFalse()->and($iterator->current())->toBe('');
 });
+
+
+it('rejects negative chunk offsets before reading and invalidates the previously published chunk', function (int $offset): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isReadable')->willReturn(true);
+    $stream->method('eof')->willReturn(false);
+    $stream->expects($this->exactly(2))->method('tell')->willReturnOnConsecutiveCalls(0, $offset);
+    $stream->expects($this->once())->method('read')->with(2)->willReturn('ab');
+    $iterator = new StreamIterator($stream, 2);
+    $iterator->rewind();
+    expect($iterator->valid())->toBeTrue();
+    expect($iterator->current())->toBe('ab');
+    expect(fn () => $iterator->next())
+        ->toThrow(RuntimeException::class, 'Stream returned a negative position.');
+    expect($iterator->valid())->toBeFalse();
+    expect($iterator->current())->toBe('');
+    expect($iterator->key())->toBe(0);
+})->with([-1, PHP_INT_MIN]);
+
+it('accepts a representable maximum chunk offset without overflowing integer arithmetic', function (): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isReadable')->willReturn(true);
+    $stream->method('eof')->willReturnOnConsecutiveCalls(false, true);
+    $stream->expects($this->once())->method('tell')->willReturn(PHP_INT_MAX);
+    $stream->expects($this->once())->method('read')->with(1)->willReturn('x');
+    $iterator = new StreamIterator($stream, 1);
+    $iterator->next();
+    expect($iterator->key())->toBe(PHP_INT_MAX);
+    expect($iterator->current())->toBe('x');
+    expect($iterator->valid())->toBeTrue();
+    $iterator->next();
+    expect($iterator->valid())->toBeFalse();
+});

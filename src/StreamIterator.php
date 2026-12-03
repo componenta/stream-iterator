@@ -134,7 +134,11 @@ final class StreamIterator implements \Iterator, \Stringable
             return;
         }
 
-        $this->key = $this->stream->tell();
+        $position = $this->stream->tell();
+        if ($position < 0) {
+            throw new RuntimeException('Stream returned a negative position.');
+        }
+        $this->key = $position;
         $chunk = $this->stream->read($this->bytesPerIteration);
         if ($chunk === '') {
             if ($this->stream->eof()) {
