@@ -69,7 +69,7 @@ it('allows a temporarily empty chunk and can advance when bytes become available
     $stream->expects($this->exactly(3))->method('read')->with(2)
         ->willReturnOnConsecutiveCalls('ab', '', 'cd');
 
-    $iterator = new StreamIterator($stream, 2);
+    $iterator = new StreamIterator($stream, 2, allowEmptyReads: true);
     $iterator->rewind();
     expect($iterator->current())->toBe('ab')->and($iterator->valid())->toBeTrue();
 
@@ -82,6 +82,38 @@ it('allows a temporarily empty chunk and can advance when bytes become available
     expect($iterator->valid())->toBeTrue()
         ->and($iterator->current())->toBe('cd')
         ->and($iterator->key())->toBe(2);
+});
+
+it('rejects a stalled read by default and clears previously published state', function (): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isReadable')->willReturn(true);
+    $stream->method('eof')->willReturn(false);
+    $stream->method('tell')->willReturnOnConsecutiveCalls(0, 2);
+    $stream->expects($this->exactly(2))->method('read')->with(2)
+        ->willReturnOnConsecutiveCalls('ab', '');
+
+    $iterator = new StreamIterator($stream, 2);
+    $iterator->rewind();
+    expect($iterator->current())->toBe('ab')->and($iterator->valid())->toBeTrue();
+    expect(fn () => $iterator->next())
+        ->toThrow(RuntimeException::class, 'Stream read made no progress before EOF.');
+    expect($iterator->valid())->toBeFalse()->and($iterator->current())->toBe('');
+});
+
+it('keeps the explicit readiness policy in reconfigured iterators', function (): void {
+    $stream = $this->createMock(StreamInterface::class);
+    $stream->method('isReadable')->willReturn(true);
+    $stream->method('eof')->willReturn(false);
+    $stream->method('tell')->willReturn(0);
+    $stream->expects($this->exactly(2))->method('read')->with(4)->willReturn('');
+
+    $iterator = new StreamIterator($stream, 2, allowEmptyReads: true);
+    $copy = $iterator->withBytes(4);
+    $replacement = $copy->withStream($stream);
+    foreach ([$copy, $replacement] as $configured) {
+        $configured->next();
+        expect($configured->valid())->toBeTrue()->and($configured->current())->toBe('');
+    }
 });
 
 it('preserves short-read chunk boundaries and offsets and handles EOF established by reading', function (): void {

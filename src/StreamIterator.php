@@ -23,10 +23,14 @@ final class StreamIterator implements \Iterator, \Stringable
     /**
      * @param StreamInterface $stream The stream to iterate over.
      * @param int $bytesPerIteration Number of bytes to read per iteration.
+     * @param bool $allowEmptyReads Opt into manual readiness-driven iteration on nonblocking streams.
      * @throws RuntimeException If the stream is not readable.
      */
-    public function __construct(StreamInterface $stream, int $bytesPerIteration = 1024)
-    {
+    public function __construct(
+        StreamInterface $stream,
+        int $bytesPerIteration = 1024,
+        private readonly bool $allowEmptyReads = false,
+    ) {
         $this->assertReadable($stream);
         $this->assertPositiveBytes($bytesPerIteration);
 
@@ -132,8 +136,13 @@ final class StreamIterator implements \Iterator, \Stringable
 
         $this->key = $this->stream->tell();
         $chunk = $this->stream->read($this->bytesPerIteration);
-        if ($chunk === '' && $this->stream->eof()) {
-            return;
+        if ($chunk === '') {
+            if ($this->stream->eof()) {
+                return;
+            }
+            if (!$this->allowEmptyReads) {
+                throw new RuntimeException('Stream read made no progress before EOF.');
+            }
         }
         if (strlen($chunk) > $this->bytesPerIteration) {
             throw new RuntimeException('Stream returned more bytes than requested.');
