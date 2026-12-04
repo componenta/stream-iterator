@@ -1,0 +1,4 @@
+parameters:
+    # PSR-7 streams are mutable. A read may establish EOF, even if an earlier
+    # eof() call returned false. Do not memoize possibly impure call results.
+    rememberPossiblyImpureFunctionValues: false
