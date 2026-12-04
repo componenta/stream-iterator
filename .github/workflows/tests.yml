@@ -24,7 +24,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          coverage: none
+          coverage: ${{ matrix.php == '8.5' && matrix.dependencies == 'current' && 'pcov' || 'none' }}
           tools: composer:v2
       - run: composer validate --strict
       - run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -33,4 +33,11 @@ jobs:
       - run: composer update --no-interaction --prefer-dist
         if: matrix.dependencies == 'current'
       - run: composer check-platform-reqs
-      - run: vendor/bin/pest --configuration phpunit.xml.dist
+      - run: php vendor/bin/pest --configuration phpunit.xml.dist --fail-on-empty-test-suite
+      - name: Enforce full-source line coverage
+        if: matrix.php == '8.5' && matrix.dependencies == 'current'
+        run: php vendor/bin/pest --configuration phpunit.xml.dist --coverage --min=90
+      - name: Enforce full-source mutation score
+        if: matrix.php == '8.5' && matrix.dependencies == 'current'
+        timeout-minutes: 10
+        run: php vendor/bin/pest --configuration phpunit.xml.dist --mutate --everything --parallel --processes=2 --min=90
